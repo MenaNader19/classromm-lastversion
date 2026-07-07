@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+    <title>ClassStream — Teaching</title>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+    <script src="agora-rtm-sdk-1.5.1.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg: #07090f;
+            --surface: #0f1117;
+            --surface2: #161922;
+            --border: #1e2130;
+            --accent: #4f6ef7;
+            --accent2: #9b6ef7;
+            --green: #22c55e;
+            --text: #e8eaf2;
+            --muted: #5a6480;
+            --danger: #ef4444;
+            --amber: #f59e0b;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'DM Sans', sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* ── Header ── */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            padding-top: max(12px, env(safe-area-inset-top));
+            background: rgba(255,255,255,0.025);
+            border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(8px);
+            flex-shrink: 0;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: 'Syne', sans-serif;
+            font-weight: 800;
+            font-size: 16px;
+            white-space: nowrap;
+        }
+
+        .brand span { color: var(--accent2); }
+
+        .session-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 12px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            font-size: 13px;
+            color: var(--muted);
+            max-width: 280px;
+            overflow: hidden;
+        }
+
+        .session-info strong {
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .dot {
+            width: 7px; height: 7px; border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 6px var(--green);
+            animation: pulse 2s ease-in-out infinite;
+            flex-shrink: 0;
+        }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .student-count {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            background: rgba(79,110,247,0.1);
+            border: 1px solid rgba(79,110,247,0.2);
+            border-radius: 20px;
+            font-size: 13px;
+            color: var(--accent);
+            font-weight: 500;
+        }
+
+        .hand-count {
+            display: none;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            background: rgba(245,158,11,0.1);
+            border: 1px solid rgba(245,158,11,0.2);
+            border-radius: 20px;
+            font-size: 13px;
+            color: var(--amber);
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        .hand-count.visible { display: flex; }
+
+        @media (max-width: 640px) {
+            header { padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); gap: 8px; }
+            .brand { font-size: 14px; }
+            .session-info { max-width: 110px; font-size: 12px; padding: 4px 9px; }
+            .student-count, .hand-count { font-size: 12px; padding: 4px 8px; }
+        }
+
+        @media (max-width: 420px) {
+            .session-info { max-width: 70px; }
+        }
+
+        /* ── Layout ── */
+        .layout {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* ── Main video area ── */
+        .main-area {
+            flex: 1;
+            position: relative;
+            background: #050709;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Primary view — teacher cam / screen / PDF */
+        .primary-view {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #local-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* ── Screen-share overlay ── */
+        #screen-overlay {
+            display: none;
+            position: absolute;
+            inset: 0;
+            background: #000;
+            z-index: 10;
+        }
+
+        #screen-overlay.active { display: block; }
+
+        #screen-video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #000;
+        }
+
+        .screen-badge {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            background: rgba(34,197,94,0.9);
+            color: #fff;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* ── PDF overlay ── */
+        #pdf-overlay {
+            display: none;
+            position: absolute;
+            inset: 0;
+            background: #1a1a2e;
+            z-index: 11;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #pdf-overlay.active { display: flex; }
+
+        .pdf-toolbar {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 16px;
+            background: rgba(0,0,0,0.5);
+            border-bottom: 1px solid var(--border);
+            gap: 12px;
+            flex-shrink: 0;
+        }
+
+        .pdf-toolbar span { font-size: 13px; color: var(--muted); }
+
+        @media (max-width: 640px) {
+            .pdf-toolbar { flex-wrap: wrap; padding: 8px 10px; gap: 8px; }
+            #pdf-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; order: -1; flex: 1 0 100%; }
+            .pdf-nav button { padding: 5px 10px; font-size: 12px; }
+        }
+
+        .pdf-nav {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pdf-nav button {
+            padding: 5px 14px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 13px;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+
+        .pdf-nav button:hover { background: rgba(255,255,255,0.13); }
+
+        .pdf-page-info { font-size: 13px; color: var(--text); }
+
+        #pdf-canvas-wrap {
+            flex: 1;
+            overflow: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        #pdf-canvas { box-shadow: 0 8px 40px rgba(0,0,0,0.6); max-width: 100%; }
+
+        /* ── Student streams strip (bottom) ── */
+        #student-streams {
+            display: flex;
+            gap: 8px;
+            padding: 8px 12px;
+            background: rgba(0,0,0,0.45);
+            border-top: 1px solid var(--border);
+            overflow-x: auto;
+            flex-shrink: 0;
+            min-height: 0;
+            max-height: 130px;
+        }
+
+        #student-streams:empty { display: none; }
+
+        .student-stream-tile {
+            position: relative;
+            width: 160px;
+            flex-shrink: 0;
+            border-radius: 10px;
+            overflow: hidden;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+        }
+
+        .student-stream-tile video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            min-height: 90px;
+        }
+
+        @media (max-width: 640px) {
+            #student-streams { padding: 6px 8px; max-height: 100px; gap: 6px; }
+            .student-stream-tile { width: 110px; }
+            .student-stream-tile video { min-height: 66px; }
+            .tile-label { font-size: 10px; padding: 3px 6px; }
+        }
+
+        .tile-label {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            background: rgba(0,0,0,0.65);
+            padding: 4px 8px;
+            font-size: 11px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .tile-controls {
+            display: flex;
+            gap: 4px;
+        }
+
+        .tile-ctrl {
+            background: rgba(255,255,255,0.12);
+            border: none;
+            border-radius: 5px;
+            color: #fff;
+            font-size: 11px;
+            padding: 2px 6px;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+
+        .tile-ctrl:hover { background: rgba(255,255,255,0.25); }
+        .tile-ctrl.muted { background: rgba(239,68,68,0.5); }
+
+        /* ── Local label ── */
+        .local-label {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(6px);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+            color: rgba(255,255,255,0.85);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 5;
+        }
+
+        .teacher-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: 700;
+            color: #fff;
+            letter-spacing: 0.05em;
+        }
+
+        /* Share link overlay */
+        #share-overlay {
+            position: absolute;
+            bottom: 110px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            pointer-events: none;
+            z-index: 4;
+        }
+
+        #share-overlay.hidden { display: none; }
+
+        .waiting-ring {
+            width: 52px; height: 52px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .waiting-text {
+            font-family: 'Syne', sans-serif;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .waiting-sub { font-size: 14px; color: var(--muted); }
+
+        .share-btn {
+            margin-top: 4px;
+            padding: 11px 22px;
+            background: rgba(79,110,247,0.15);
+            border: 1px solid rgba(79,110,247,0.3);
+            border-radius: 12px;
+            font-size: 14px;
+            color: var(--accent);
+            cursor: pointer;
+            pointer-events: all;
+            transition: background 0.2s;
+            font-weight: 500;
+        }
+
+        .share-btn:hover { background: rgba(79,110,247,0.25); }
+
+        /* ── Side panel ── */
+        .side-panel {
+            width: 260px;
+            flex-shrink: 0;
+            background: var(--surface);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .side-header {
+            padding: 16px 18px 12px;
+            border-bottom: 1px solid var(--border);
+            font-family: 'Syne', sans-serif;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .panel-close-btn {
+            display: none;
+            width: 26px; height: 26px;
+            align-items: center; justify-content: center;
+            background: rgba(255,255,255,0.06);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 13px;
+            cursor: pointer;
+            text-transform: none;
+            letter-spacing: 0;
+        }
+
+        #panel-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(4,5,8,0.6);
+            backdrop-filter: blur(2px);
+            z-index: 55;
+            opacity: 0;
+            transition: opacity 0.25s;
+        }
+        #panel-backdrop.show { display: block; opacity: 1; }
+
+        /* ── Mobile: side panel becomes a slide-in drawer ── */
+        @media (max-width: 860px) {
+            .side-panel {
+                position: fixed;
+                top: 0; right: 0; bottom: 0;
+                width: min(300px, 82vw);
+                border-left: 1px solid var(--border);
+                transform: translateX(100%);
+                transition: transform 0.3s cubic-bezier(0.22,1,0.36,1);
+                z-index: 60;
+                box-shadow: -24px 0 60px rgba(0,0,0,0.55);
+                padding-top: env(safe-area-inset-top);
+            }
+            .side-panel.open { transform: translateX(0); }
+            .panel-close-btn { display: flex; }
+            .student-count, .hand-count { cursor: pointer; }
+        }
+
+        #student-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px 12px;
+        }
+
+        #student-list::-webkit-scrollbar { width: 4px; }
+        #student-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+        .student-item {
+            background: rgba(255,255,255,0.02);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 10px 10px;
+            margin-bottom: 8px;
+            transition: background 0.15s;
+        }
+
+        .student-item:hover { background: rgba(255,255,255,0.05); }
+
+        .student-main {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .student-avatar {
+            width: 34px; height: 34px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .student-name {
+            flex: 1;
+            font-size: 14px;
+            font-weight: 500;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .hand-icon {
+            font-size: 16px;
+            display: none;
+            animation: wave 0.8s ease-in-out infinite alternate;
+        }
+
+        .hand-icon.raised { display: block; }
+
+        @keyframes wave {
+            from { transform: rotate(-15deg); }
+            to   { transform: rotate(15deg); }
+        }
+
+        /* Per-student mute controls */
+        .student-mute-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .mute-btn {
+            flex: 1;
+            padding: 5px 0;
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            background: rgba(255,255,255,0.04);
+            color: var(--text);
+            font-size: 11px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: all 0.15s;
+        }
+
+        .mute-btn:hover { background: rgba(255,255,255,0.09); }
+
+        .mute-btn.active-mute {
+            background: rgba(239,68,68,0.15);
+            border-color: rgba(239,68,68,0.35);
+            color: var(--danger);
+        }
+
+        .empty-list {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        /* Share link box */
+        .link-box {
+            padding: 14px;
+            border-top: 1px solid var(--border);
+        }
+
+        .link-label {
+            font-size: 11px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 8px;
+        }
+
+        .link-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .link-input {
+            flex: 1;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 9px 12px;
+            font-size: 12px;
+            color: var(--muted);
+            outline: none;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .copy-btn {
+            padding: 9px 14px;
+            background: var(--accent);
+            border: none;
+            border-radius: 9px;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+        }
+
+        .copy-btn:hover { opacity: 0.85; }
+
+        /* ── Controls ── */
+        #controls {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 18px;
+            padding-bottom: max(10px, env(safe-area-inset-bottom));
+            background: rgba(10,10,18,0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+            border-radius: 60px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+            z-index: 20;
+            max-width: calc(100vw - 20px);
+        }
+
+        .ctrl-btn {
+            width: 48px; height: 48px;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s;
+            position: relative;
+            flex-shrink: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        @media (max-width: 420px) {
+            #controls { bottom: max(14px, env(safe-area-inset-bottom)); gap: 5px; padding: 7px 10px; }
+            .ctrl-btn { width: 42px; height: 42px; font-size: 16px; }
+            #end-btn { width: 46px; height: 46px; }
+            .ctrl-label { display: none; }
+        }
+
+        .ctrl-btn:hover { transform: scale(1.1); }
+        .ctrl-btn:active { transform: scale(0.94); }
+
+        #cam-btn, #mic-btn {
+            background: rgba(79,110,247,0.18);
+            border: 1px solid rgba(79,110,247,0.28);
+        }
+
+        #cam-btn.off, #mic-btn.off {
+            background: rgba(239,68,68,0.18);
+            border-color: rgba(239,68,68,0.3);
+        }
+
+        #screen-btn {
+            background: rgba(34,197,94,0.13);
+            border: 1px solid rgba(34,197,94,0.22);
+        }
+
+        #screen-btn.active {
+            background: rgba(34,197,94,0.3);
+            border-color: rgba(34,197,94,0.5);
+        }
+
+        #pdf-btn {
+            background: rgba(245,158,11,0.13);
+            border: 1px solid rgba(245,158,11,0.22);
+        }
+
+        #pdf-btn.active {
+            background: rgba(245,158,11,0.3);
+            border-color: rgba(245,158,11,0.5);
+        }
+
+        #end-btn {
+            background: rgba(239,68,68,0.18);
+            border: 1px solid rgba(239,68,68,0.3);
+            color: var(--danger);
+            width: 52px; height: 52px;
+            font-size: 20px;
+        }
+
+        #end-btn:hover { background: var(--danger); color: #fff; }
+
+        .ctrl-label {
+            position: absolute;
+            bottom: -20px;
+            font-size: 10px;
+            color: var(--muted);
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        /* PDF upload trigger */
+        #pdf-file-input { display: none; }
+
+        /* ── Toast ── */
+        #toast {
+            position: fixed;
+            top: 72px; left: 50%;
+            transform: translateX(-50%) translateY(-8px);
+            background: rgba(10,10,18,0.95);
+            border: 1px solid var(--border);
+            padding: 9px 18px;
+            border-radius: 10px;
+            font-size: 14px;
+            color: var(--text);
+            opacity: 0;
+            transition: all 0.28s;
+            z-index: 999;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+<header>
+    <div class="brand">🎓 Class<span>Stream</span></div>
+
+    <div class="session-info">
+        <div class="dot"></div>
+        <strong id="session-label">Session</strong>
+    </div>
+
+    <div class="header-right">
+        <div class="hand-count" id="hand-count" onclick="scrollToHands()">
+            ✋ <span id="hand-num">0</span> raised
+        </div>
+        <div class="student-count" onclick="toggleSidePanel()">
+            👥 <span id="student-num">0</span> students
+        </div>
+    </div>
+</header>
+
+<div id="panel-backdrop" onclick="toggleSidePanel(false)"></div>
+
+<div class="layout">
+    <div class="main-area">
+        <div class="primary-view">
+            <video id="local-video" autoplay playsinline muted></video>
+
+            <!-- Screen share overlay -->
+            <div id="screen-overlay">
+                <video id="screen-video" autoplay playsinline muted></video>
+                <div class="screen-badge">🖥️ Screen Sharing</div>
+            </div>
+
+            <!-- PDF overlay -->
+            <div id="pdf-overlay">
+                <div class="pdf-toolbar">
+                    <span id="pdf-name">No PDF loaded</span>
+                    <div class="pdf-nav">
+                        <button onclick="pdfPrevPage()">◀ Prev</button>
+                        <span class="pdf-page-info" id="pdf-page-info">— / —</span>
+                        <button onclick="pdfNextPage()">Next ▶</button>
+                    </div>
+                    <button style="padding:5px 12px;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:var(--danger);font-size:12px;cursor:pointer;" onclick="closePdf()">✕ Close</button>
+                </div>
+                <div id="pdf-canvas-wrap">
+                    <canvas id="pdf-canvas"></canvas>
+                </div>
+            </div>
+
+            <div class="local-label">
+                <span class="teacher-badge">TEACHER</span>
+                <span id="teacher-name-label">You</span>
+            </div>
+
+            <div id="share-overlay">
+                <div class="waiting-ring"></div>
+                <div class="waiting-text">Waiting for students…</div>
+                <div class="waiting-sub">Share your room link to invite students</div>
+                <div class="share-btn" onclick="copyShareLink()">🔗 Copy invite link</div>
+            </div>
+        </div>
+
+        <!-- Student video strip -->
+        <div id="student-streams"></div>
+    </div>
+
+    <div class="side-panel">
+        <div class="side-header">
+            Students
+            <button class="panel-close-btn" onclick="toggleSidePanel(false)" title="Close">✕</button>
+        </div>
+        <div id="student-list">
+            <div class="empty-list" id="empty-msg">
+                No students yet.<br/>Share the link to get started.
+            </div>
+        </div>
+        <div class="link-box">
+            <div class="link-label">Invite Link</div>
+            <div class="link-row">
+                <input class="link-input" id="share-url" readonly value="Loading…" />
+                <button class="copy-btn" onclick="copyShareLink()">Copy</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="controls">
+    <button class="ctrl-btn" id="cam-btn" onclick="toggleCamera()" title="Toggle Camera">
+        📷
+        <span class="ctrl-label">Camera</span>
+    </button>
+    <button class="ctrl-btn" id="mic-btn" onclick="toggleMic()" title="Toggle Mic">
+        🎙
+        <span class="ctrl-label">Mic</span>
+    </button>
+    <button class="ctrl-btn" id="screen-btn" onclick="toggleScreenShare()" title="Share Screen">
+        🖥️
+        <span class="ctrl-label">Screen</span>
+    </button>
+    <button class="ctrl-btn" id="pdf-btn" onclick="triggerPdfUpload()" title="Share PDF">
+        📄
+        <span class="ctrl-label">PDF</span>
+    </button>
+    <button class="ctrl-btn" id="end-btn" onclick="endSession()" title="End Session">
+        📞
+        <span class="ctrl-label">End</span>
+    </button>
+</div>
+
+<input type="file" id="pdf-file-input" accept="application/pdf" onchange="loadPdf(event)"/>
+
+<div id="toast"></div>
+
+<!-- PDF.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<script>
+// ─── Config ────────────────────────────────────────────────────────────────
+const APP_ID = "2a78ae17625c45779d8ad958fde6d235";
+const token  = null;
+
+// ─── URL Params ────────────────────────────────────────────────────────────
+const params      = new URLSearchParams(window.location.search);
+const roomId      = params.get('room');
+const teacherName = params.get('name') || 'Teacher';
+const sessionName = params.get('session') || 'Live Session';
+
+if (!roomId) window.location = 'index.html';
+
+document.getElementById('session-label').textContent  = sessionName;
+document.getElementById('teacher-name-label').textContent = teacherName;
+
+const studentURL = `${window.location.origin}${window.location.pathname.replace('teacher.html','student.html')}?room=${encodeURIComponent(roomId)}`;
+document.getElementById('share-url').value = studentURL;
+
+// ─── State ─────────────────────────────────────────────────────────────────
+const uid = 'teacher-' + String(Math.floor(Math.random() * 10000));
+let client, channel;
+let localStream;
+let screenStream = null;
+let cameraOn = true, micOn = true, screenSharing = false;
+
+// peers map: memberId → { pc, name, handRaised, micMuted, camMuted, remoteStream }
+const peers = {};
+
+const servers = {
+    iceServers: [
+        { urls: ['stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }
+    ]
+};
+
+// ─── PDF State ─────────────────────────────────────────────────────────────
+let pdfDoc = null, pdfPage = 1, pdfRendering = false;
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ─── Toast ─────────────────────────────────────────────────────────────────
+function showToast(msg, duration = 2500) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), duration);
+}
+
+// ─── Init ──────────────────────────────────────────────────────────────────
+async function init() {
+    try {
+        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        document.getElementById('local-video').srcObject = localStream;
+    } catch (err) {
+        showToast(`⚠️ Camera/mic: ${err.message}`, 5000);
+    }
+
+    try {
+        client  = await AgoraRTM.createInstance(APP_ID);
+        await client.login({ uid, token });
+
+        channel = client.createChannel(roomId);
+        await channel.join();
+
+        channel.on('MemberJoined', handleStudentJoined);
+        channel.on('MemberLeft',   handleStudentLeft);
+        client.on('MessageFromPeer', handleMessage);
+
+        showToast('✅ Session started — share the link!');
+    } catch (err) {
+        showToast(`⚠️ Connection error: ${err.message}`, 5000);
+    }
+}
+
+// ─── Student joins channel ─────────────────────────────────────────────────
+async function handleStudentJoined(memberId) {
+    await createPeerConnectionForStudent(memberId);
+    const offer = await peers[memberId].pc.createOffer();
+    await peers[memberId].pc.setLocalDescription(offer);
+    sendMsg(memberId, { type: 'offer', offer });
+}
+
+// ─── Student leaves ────────────────────────────────────────────────────────
+function handleStudentLeft(memberId) {
+    if (peers[memberId]) {
+        peers[memberId].pc?.close();
+        delete peers[memberId];
+    }
+    removeStudentFromUI(memberId);
+    removeStudentTile(memberId);
+    updateCounts();
+    showToast('👋 A student has left');
+}
+
+// ─── Messages from students ────────────────────────────────────────────────
+async function handleMessage(message, memberId) {
+    const data = JSON.parse(message.text);
+
+    if (data.type === 'answer') {
+        if (peers[memberId]?.pc && !peers[memberId].pc.currentRemoteDescription) {
+            await peers[memberId].pc.setRemoteDescription(data.answer);
+        }
+    }
+
+    if (data.type === 'candidate') {
+        peers[memberId]?.pc?.addIceCandidate(data.candidate).catch(() => {});
+    }
+
+    if (data.type === 'student-info') {
+        if (!peers[memberId]) peers[memberId] = { name: data.name || memberId, handRaised: false, pc: null, micMuted: false, camMuted: false };
+        else peers[memberId].name = data.name || memberId;
+        renderStudentList();
+    }
+
+    if (data.type === 'hand-raise') {
+        if (peers[memberId]) {
+            peers[memberId].handRaised = data.raised;
+            renderStudentList();
+            updateCounts();
+            if (data.raised) showToast(`✋ ${peers[memberId].name || 'A student'} raised their hand`);
+        }
+    }
+}
+
+// ─── WebRTC: create one peer connection per student ────────────────────────
+async function createPeerConnectionForStudent(memberId) {
+    const pc = new RTCPeerConnection(servers);
+
+    if (!peers[memberId]) {
+        peers[memberId] = { pc, name: memberId, handRaised: false, micMuted: false, camMuted: false, remoteStream: null };
+    } else {
+        peers[memberId].pc = pc;
+    }
+
+    // Send local tracks to student
+    if (localStream) {
+        localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+    }
+
+    // Receive student's stream
+    const remoteStream = new MediaStream();
+    peers[memberId].remoteStream = remoteStream;
+
+    pc.ontrack = event => {
+        event.streams[0].getTracks().forEach(track => {
+            // Avoid adding duplicate tracks
+            if (!remoteStream.getTrackById(track.id)) remoteStream.addTrack(track);
+        });
+        // Only show tile once a video track arrives and has actual content
+        if (event.track.kind === 'video') {
+            addOrUpdateStudentTile(memberId, remoteStream);
+        }
+    };
+
+    pc.onicecandidate = event => {
+        if (event.candidate) sendMsg(memberId, { type: 'candidate', candidate: event.candidate });
+    };
+
+    pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'connected') {
+            updateCounts();
+            renderStudentList();
+            document.getElementById('share-overlay').classList.add('hidden');
+        }
+    };
+}
+
+// ─── Student video strip ───────────────────────────────────────────────────
+function addOrUpdateStudentTile(memberId, stream) {
+    const strip = document.getElementById('student-streams');
+    let tile = document.getElementById(`tile-${memberId}`);
+
+    if (!tile) {
+        tile = document.createElement('div');
+        tile.className = 'student-stream-tile';
+        tile.id = `tile-${memberId}`;
+
+        const video = document.createElement('video');
+        video.autoplay = true;
+        video.playsinline = true;
+        video.muted = false; // teacher hears the student
+        video.id = `tile-video-${memberId}`;
+        // Assign stream now; also re-assign on loadedmetadata in case it fires late
+        video.srcObject = stream;
+        video.onloadedmetadata = () => video.play().catch(() => {});
+
+        const noVideo = document.createElement('div');
+        noVideo.id = `tile-novideo-${memberId}`;
+        noVideo.style.cssText = 'display:none;width:100%;min-height:90px;align-items:center;justify-content:center;font-size:28px;';
+        noVideo.textContent = '📷';
+
+        const label = document.createElement('div');
+        label.className = 'tile-label';
+        label.innerHTML = `
+            <span class="tile-name">${escHtml(peers[memberId]?.name || memberId)}</span>
+            <div class="tile-controls">
+                <button class="tile-ctrl" id="tile-mic-${memberId}" onclick="toggleStudentMic('${memberId}')" title="Mute mic">🎙</button>
+                <button class="tile-ctrl" id="tile-cam-${memberId}" onclick="toggleStudentCam('${memberId}')" title="Mute camera">📷</button>
+            </div>
+        `;
+
+        tile.appendChild(noVideo);
+        tile.appendChild(video);
+        tile.appendChild(label);
+        strip.appendChild(tile);
+    } else {
+        // Tile exists — update srcObject in case stream reference changed
+        const video = document.getElementById(`tile-video-${memberId}`);
+        if (video && video.srcObject !== stream) {
+            video.srcObject = stream;
+            video.play().catch(() => {});
+        }
+    }
+
+    // Show/hide based on whether there's a live video track
+    const videoEl = document.getElementById(`tile-video-${memberId}`);
+    const noVideoEl = document.getElementById(`tile-novideo-${memberId}`);
+    const hasVideoTrack = stream.getVideoTracks().some(t => t.enabled && t.readyState === 'live');
+    if (videoEl) videoEl.style.display = hasVideoTrack ? 'block' : 'none';
+    if (noVideoEl) noVideoEl.style.display = hasVideoTrack ? 'none' : 'flex';
+}
+
+function removeStudentTile(memberId) {
+    const tile = document.getElementById(`tile-${memberId}`);
+    if (tile) tile.remove();
+}
+
+// ─── Teacher mutes a student's mic/cam ────────────────────────────────────
+function toggleStudentMic(memberId) {
+    if (!peers[memberId]) return;
+    peers[memberId].micMuted = !peers[memberId].micMuted;
+    const muted = peers[memberId].micMuted;
+    sendMsg(memberId, { type: 'mute-cmd', target: 'mic', muted });
+    const btn = document.getElementById(`tile-mic-${memberId}`);
+    if (btn) {
+        btn.textContent = muted ? '🔇' : '🎙';
+        btn.classList.toggle('muted', muted);
+        btn.title = muted ? 'Unmute mic' : 'Mute mic';
+    }
+    // Also update sidebar button
+    const sideBtn = document.getElementById(`side-mic-${memberId}`);
+    if (sideBtn) {
+        sideBtn.textContent = (muted ? '🔇' : '🎙') + ' Mic';
+        sideBtn.classList.toggle('active-mute', muted);
+    }
+    showToast(muted ? `🔇 Muted ${peers[memberId].name}'s mic` : `🎙 Unmuted ${peers[memberId].name}'s mic`);
+}
+
+function toggleStudentCam(memberId) {
+    if (!peers[memberId]) return;
+    peers[memberId].camMuted = !peers[memberId].camMuted;
+    const muted = peers[memberId].camMuted;
+    sendMsg(memberId, { type: 'mute-cmd', target: 'camera', muted });
+    const btn = document.getElementById(`tile-cam-${memberId}`);
+    if (btn) {
+        btn.textContent = muted ? '🚫' : '📷';
+        btn.classList.toggle('muted', muted);
+        btn.title = muted ? 'Unmute camera' : 'Mute camera';
+    }
+    const sideBtn = document.getElementById(`side-cam-${memberId}`);
+    if (sideBtn) {
+        sideBtn.textContent = (muted ? '🚫' : '📷') + ' Cam';
+        sideBtn.classList.toggle('active-mute', muted);
+    }
+    showToast(muted ? `🚫 Turned off ${peers[memberId].name}'s camera` : `📷 Turned on ${peers[memberId].name}'s camera`);
+}
+
+// ─── Helper: send signaling message ───────────────────────────────────────
+function sendMsg(memberId, data) {
+    client.sendMessageToPeer({ text: JSON.stringify(data) }, memberId).catch(() => {});
+}
+
+// ─── UI: Student List ──────────────────────────────────────────────────────
+function renderStudentList() {
+    const list = document.getElementById('student-list');
+    const emptyMsg = document.getElementById('empty-msg');
+    const studentIds = Object.keys(peers);
+
+    if (studentIds.length === 0) {
+        emptyMsg.style.display = '';
+        list.querySelectorAll('.student-item').forEach(el => el.remove());
+        return;
+    }
+
+    emptyMsg.style.display = 'none';
+    list.querySelectorAll('.student-item').forEach(el => el.remove());
+
+    studentIds.forEach(memberId => {
+        const p = peers[memberId];
+        const item = document.createElement('div');
+        item.className = 'student-item';
+        item.id = `student-${memberId}`;
+
+        const initial = (p.name || '?')[0].toUpperCase();
+        item.innerHTML = `
+            <div class="student-main">
+                <div class="student-avatar">${initial}</div>
+                <div class="student-name">${escHtml(p.name || memberId)}</div>
+                <div class="hand-icon ${p.handRaised ? 'raised' : ''}">✋</div>
+            </div>
+            <div class="student-mute-row">
+                <button class="mute-btn ${p.micMuted ? 'active-mute' : ''}" id="side-mic-${memberId}" onclick="toggleStudentMic('${memberId}')">
+                    ${p.micMuted ? '🔇' : '🎙'} Mic
+                </button>
+                <button class="mute-btn ${p.camMuted ? 'active-mute' : ''}" id="side-cam-${memberId}" onclick="toggleStudentCam('${memberId}')">
+                    ${p.camMuted ? '🚫' : '📷'} Cam
+                </button>
+            </div>
+        `;
+        list.appendChild(item);
+    });
+}
+
+function removeStudentFromUI(memberId) {
+    const el = document.getElementById(`student-${memberId}`);
+    if (el) el.remove();
+    delete peers[memberId];
+    renderStudentList();
+}
+
+function updateCounts() {
+    const count = Object.keys(peers).length;
+    document.getElementById('student-num').textContent = count;
+    const handsUp = Object.values(peers).filter(p => p.handRaised).length;
+    document.getElementById('hand-num').textContent = handsUp;
+    document.getElementById('hand-count').classList.toggle('visible', handsUp > 0);
+}
+
+function scrollToHands() {
+    toggleSidePanel(true);
+    const firstHand = document.querySelector('.hand-icon.raised');
+    if (firstHand) firstHand.closest('.student-item').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ─── Mobile student-drawer toggle ──────────────────────────────────────────
+function toggleSidePanel(show) {
+    const panel = document.querySelector('.side-panel');
+    const backdrop = document.getElementById('panel-backdrop');
+    const open = typeof show === 'boolean' ? show : !panel.classList.contains('open');
+    panel.classList.toggle('open', open);
+    backdrop.classList.toggle('show', open);
+}
+
+function escHtml(str) {
+    return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
+
+// ─── Teacher Camera / Mic ──────────────────────────────────────────────────
+function toggleCamera() {
+    const track = localStream?.getTracks().find(t => t.kind === 'video');
+    if (!track) { showToast('⚠️ No camera found'); return; }
+    cameraOn = !cameraOn;
+    track.enabled = cameraOn;
+    const btn = document.getElementById('cam-btn');
+    btn.textContent = cameraOn ? '📷' : '🚫';
+    btn.classList.toggle('off', !cameraOn);
+    showToast(cameraOn ? 'Camera on' : 'Camera off');
+}
+
+function toggleMic() {
+    const track = localStream?.getTracks().find(t => t.kind === 'audio');
+    if (!track) { showToast('⚠️ No microphone found'); return; }
+    micOn = !micOn;
+    track.enabled = micOn;
+    const btn = document.getElementById('mic-btn');
+    btn.textContent = micOn ? '🎙' : '🔇';
+    btn.classList.toggle('off', !micOn);
+    showToast(micOn ? 'Mic on' : 'Mic muted');
+}
+
+// ─── Screen Share ──────────────────────────────────────────────────────────
+async function toggleScreenShare() {
+    if (screenSharing) {
+        stopScreenShare();
+        return;
+    }
+
+    try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        document.getElementById('screen-video').srcObject = screenStream;
+        document.getElementById('screen-overlay').classList.add('active');
+        document.getElementById('screen-btn').classList.add('active');
+        screenSharing = true;
+
+        // Replace video track in all peer connections
+        const screenVideoTrack = screenStream.getVideoTracks()[0];
+        Object.values(peers).forEach(p => {
+            if (!p.pc) return;
+            const sender = p.pc.getSenders().find(s => s.track?.kind === 'video');
+            if (sender) sender.replaceTrack(screenVideoTrack);
+        });
+
+        // Notify students
+        Object.keys(peers).forEach(id => sendMsg(id, { type: 'screen-share', active: true }));
+
+        screenStream.getVideoTracks()[0].onended = () => stopScreenShare();
+        showToast('🖥️ Screen sharing started');
+    } catch (err) {
+        if (err.name !== 'NotAllowedError') showToast(`⚠️ ${err.message}`, 4000);
+    }
+}
+
+function stopScreenShare() {
+    screenStream?.getTracks().forEach(t => t.stop());
+    screenStream = null;
+    document.getElementById('screen-overlay').classList.remove('active');
+    document.getElementById('screen-btn').classList.remove('active');
+    screenSharing = false;
+
+    // Restore camera track
+    const camTrack = localStream?.getVideoTracks()[0];
+    if (camTrack) {
+        Object.values(peers).forEach(p => {
+            if (!p.pc) return;
+            const sender = p.pc.getSenders().find(s => s.track?.kind === 'video');
+            if (sender) sender.replaceTrack(camTrack);
+        });
+    }
+
+    Object.keys(peers).forEach(id => sendMsg(id, { type: 'screen-share', active: false }));
+    showToast('🖥️ Screen sharing stopped');
+}
+
+// ─── PDF Share ─────────────────────────────────────────────────────────────
+function triggerPdfUpload() {
+    document.getElementById('pdf-file-input').click();
+}
+
+async function loadPdf(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async function(e) {
+        const typedArray = new Uint8Array(e.target.result);
+        try {
+            pdfDoc = await pdfjsLib.getDocument(typedArray).promise;
+            pdfPage = 1;
+            document.getElementById('pdf-name').textContent = file.name;
+            document.getElementById('pdf-overlay').classList.add('active');
+            document.getElementById('pdf-btn').classList.add('active');
+            await renderPdfPage();
+            showToast(`📄 PDF loaded: ${file.name}`);
+
+            // Notify students to show PDF view indicator
+            Object.keys(peers).forEach(id => sendMsg(id, { type: 'pdf-share', active: true, fileName: file.name }));
+        } catch(err) {
+            showToast(`⚠️ Could not load PDF: ${err.message}`, 4000);
+        }
+    };
+    reader.readAsArrayBuffer(file);
+    event.target.value = '';
+}
+
+async function renderPdfPage() {
+    if (!pdfDoc || pdfRendering) return;
+    pdfRendering = true;
+    const page = await pdfDoc.getPage(pdfPage);
+    const canvas = document.getElementById('pdf-canvas');
+    const ctx = canvas.getContext('2d');
+    const viewport = page.getViewport({ scale: 1.4 });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    document.getElementById('pdf-page-info').textContent = `${pdfPage} / ${pdfDoc.numPages}`;
+    pdfRendering = false;
+}
+
+function pdfNextPage() {
+    if (!pdfDoc || pdfPage >= pdfDoc.numPages) return;
+    pdfPage++;
+    renderPdfPage();
+}
+
+function pdfPrevPage() {
+    if (!pdfDoc || pdfPage <= 1) return;
+    pdfPage--;
+    renderPdfPage();
+}
+
+function closePdf() {
+    pdfDoc = null;
+    document.getElementById('pdf-overlay').classList.remove('active');
+    document.getElementById('pdf-btn').classList.remove('active');
+    Object.keys(peers).forEach(id => sendMsg(id, { type: 'pdf-share', active: false }));
+    showToast('📄 PDF closed');
+}
+
+// ─── End Session ───────────────────────────────────────────────────────────
+async function endSession() {
+    const studentIds = Object.keys(peers);
+    for (const id of studentIds) {
+        sendMsg(id, { type: 'session-ended' });
+        peers[id].pc?.close();
+    }
+    screenStream?.getTracks().forEach(t => t.stop());
+    try { await channel?.leave(); } catch(e) {}
+    try { await client?.logout(); } catch(e) {}
+    localStream?.getTracks().forEach(t => t.stop());
+    window.location = 'index.html';
+}
+
+function copyShareLink() {
+    const url = document.getElementById('share-url').value;
+    navigator.clipboard.writeText(url)
+        .then(() => showToast('🔗 Invite link copied!'))
+        .catch(() => {
+            const el = document.getElementById('share-url');
+            el.select();
+            document.execCommand('copy');
+            showToast('🔗 Invite link copied!');
+        });
+}
+
+window.addEventListener('beforeunload', endSession);
+init();
+</script>
+</body>
+</html>
